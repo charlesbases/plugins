@@ -76,6 +76,15 @@ def validate_stored_state(state):
         state["continued_turn"] is not None and not isinstance(state["continued_turn"], str)
     ):
         raise EvidenceError("Invalid persisted continuation")
+    if "delivery" in state:
+        delivery = state["delivery"]
+        if not isinstance(delivery, dict):
+            raise EvidenceError("Invalid pending delivery")
+        require_text(delivery.get("turn_id"), "stored delivery turn_id")
+        if delivery.get("source_turn") is not None:
+            require_text(delivery["source_turn"], "stored source turn_id")
+        if "report" in delivery:
+            require_text(delivery["report"], "stored delivery report")
     for receipt_id, receipt in state["receipts"].items():
         if not isinstance(receipt, dict) or receipt.get("id") != receipt_id:
             raise EvidenceError("Invalid persisted receipt identity")
@@ -137,7 +146,9 @@ def read_batch(state, document):
         raise EvidenceError("files must not be empty")
     if scope != state["scope"]:
         state["receipts"] = {}
-    state.update(scope=scope, active=True, checkpoint=None, continued_turn=None)
+    state.update(scope=scope, active=True, checkpoint=None)
+    if "delivery" not in state:
+        state["continued_turn"] = None
     output = []
     total = 0
     for item in files:
@@ -264,6 +275,142 @@ def validate_checkpoint(state, document):
     }
 
 
+def source_checkpoint(state):
+    if not state["active"]:
+        return {"ok": True, "errors": []}
+    if state["checkpoint"] is None:
+        return {"ok": False, "errors": ["No evidence checkpoint for the active investigation"]}
+    return validate_checkpoint(state, state["checkpoint"])
+
+
+def register_delivery(state, turn_id, *, controller=False):
+    delivery = state.get("delivery")
+    if not delivery or delivery.get("ended") or (controller and delivery["turn_id"] != turn_id):
+        state["delivery"] = {"turn_id": turn_id, "source_turn": turn_id}
+    else:
+        # 新的写入意图使已准备的报告失效；子任务不能接管正在交付的轮次。
+        delivery.pop("report", None)
+
+
+def completion_report(document):
+    labels = {
+        "requirements": "需求覆盖", "complexity": "实际复杂度", "impact": "既有业务影响",
+        "passed": "通过", "failed": "失败", "not_run": "未验证", "insufficient": "证据不足",
+        "issue": "问题", "fixed": "已修且复验通过", "unverified": "已修待复验", "open": "未解决",
+        "acceptance_passed": "验收通过", "acceptance_incomplete": "验收未完成",
+        "no_known_failures": "问题处置：无已知失败项。", "not_delivered": "本轮未交付",
+    }
+    if "presentation" in document:
+        presentation = document["presentation"]
+        if presentation == "en":
+            labels = {key: key.replace("_", " ") for key in labels}
+        elif isinstance(presentation, dict) and not (presentation.keys() - labels.keys()):
+            for key, value in presentation.items():
+                labels[key] = require_text(value, f"presentation.{key}").strip()
+        else:
+            raise EvidenceError("presentation must be en or a mapping of report labels")
+    if "not_delivered" in document:
+        reason = require_text(document["not_delivered"], "not_delivered").strip()
+        return "not_delivered", f"{labels['not_delivered']}: {reason}"
+
+    lines = []
+    assessment_statuses = set()
+    for field in ("requirements", "complexity", "impact"):
+        assessment = document.get(field)
+        if not isinstance(assessment, dict):
+            raise EvidenceError(f"{field} requires status and detail")
+        status = require_text(assessment.get("status"), f"{field}.status")
+        if status not in ("passed", "failed", "not_run", "insufficient"):
+            raise EvidenceError(f"Invalid {field}.status: {status}")
+        detail = require_text(assessment.get("detail"), f"{field}.detail").strip()
+        lines.append(f"{labels[field]} [{labels[status]}]: {detail}")
+        assessment_statuses.add(status)
+
+    issues = require_list(document.get("issues"), "issues")
+    has_unresolved_issue = False
+    for issue in issues:
+        if not isinstance(issue, dict):
+            raise EvidenceError("Each verification issue must be an object")
+        text = require_text(issue.get("issue"), "issue").strip()
+        status = require_text(issue.get("status"), "issue.status")
+        if status not in ("fixed", "unverified", "open"):
+            raise EvidenceError(f"Invalid issue.status: {status}")
+        field = "retest" if status == "fixed" else "reason"
+        detail = require_text(issue.get(field), f"issue.{field}").strip()
+        lines.append(f"{labels['issue']} [{labels[status]}]: {text} — {detail}")
+        if status != "fixed":
+            has_unresolved_issue = True
+    if "failed" in assessment_statuses and not has_unresolved_issue:
+        raise EvidenceError("A failed assessment requires an open or unverified issue and its reason")
+    if not issues:
+        lines.append(labels["no_known_failures"])
+    passed = assessment_statuses == {"passed"} and not has_unresolved_issue
+    lines.insert(0, labels["acceptance_passed" if passed else "acceptance_incomplete"])
+    return ("passed" if passed else "incomplete"), "\n".join(lines)
+
+
+def submit_completion(state, document):
+    turn_id = require_text(document.get("turn_id"), "turn_id")
+    delivery = state.get("delivery")
+    if not delivery or delivery.get("ended") or delivery["turn_id"] != turn_id:
+        raise EvidenceError("No pending implementation delivery for this turn")
+    # 无效的重交不能回退到本轮上一份报告，也不能改变原有写权限。
+    delivery.pop("report", None)
+    acceptance, report = completion_report(document)
+    source = source_checkpoint(state)
+    if not source["ok"]:
+        return {"ok": False, "errors": source["errors"]}
+    if state["active"] and delivery.get("source_turn") not in (None, turn_id):
+        raise EvidenceError("Submit the final source evidence for the delivery turn")
+    delivery["report"] = report
+    return {"ok": True, "acceptance": acceptance, "report": report}
+
+
+def stop_result(state, event):
+    turn_id = event.get("turn_id")
+    delivery = state.get("delivery")
+    due = delivery is not None and not delivery.get("ended") and delivery["turn_id"] == turn_id
+    # 中断前属于另一轮的证据不能阻塞本轮纯问答；新调查仍走原证据门槛。
+    check_source = state["active"] and (not delivery or delivery.get("source_turn") in (None, turn_id))
+    errors = source_checkpoint(state)["errors"] if check_source else []
+    if due:
+        report = delivery.get("report")
+        message = event.get("last_assistant_message")
+        if not report:
+            errors.append("Missing implementation acceptance report for this turn")
+        elif not isinstance(message, str) or not message.strip():
+            errors.append("报告可见性未核实：宿主未提供本轮回复")
+        elif not all(line in message for line in report.splitlines() if line):
+            errors.append("The delivery reply is missing the submitted verification conclusions")
+    if not errors:
+        if check_source:
+            state["active"] = False
+        if due:
+            del state["delivery"]
+        return {}
+
+    turn_id = require_text(turn_id, "turn_id")
+    reason = "; ".join(errors)
+    if event.get("stop_hook_active") or state["continued_turn"] == turn_id:
+        if due:
+            # 保留未通过的源码调查归属，下一轮获准的写入可以重新登记。
+            delivery["ended"] = True
+        label = "Cortex 验收未完成" if due else "Cortex evidence remains incomplete"
+        return {"continue": False, "systemMessage": f"{label}: {reason}"}
+    state["continued_turn"] = turn_id
+    instruction = (
+        "Submit check(purpose=completion) and include its report in the delivery reply; "
+        "for an interrupted delivery give not_delivered and its reason."
+        if due else
+        "Read only the missing ranges, or submit an analysis checkpoint "
+        "with explicit unresolved claims and report the limitation."
+    )
+    return {"decision": "block", "reason": (
+        f"Cortex evidence checkpoint failed: {reason}. {instruction} "
+        "Do not treat this continuation as permission to edit."
+    )}
+
+
 def is_context_only_patch(event):
     """仅识别当前会话需求文件的新增或更新，不执行补丁。"""
     if event.get("tool_name") != "apply_patch":
@@ -346,52 +493,34 @@ def handle_hook(event, data_dir):
                     "Cortex lightweight evidence is available. For repository conclusions, "
                     "follow code-tracing/references/evidence-contract.md. Batch necessary "
                     f"ranges with: {command} read. Check claims with: {command} check. "
-                    "Both commands accept JSON on stdin. Reuse fresh receipts. "
+                    "Commands accept JSON on stdin. Include the current host turn_id on source reads/checks "
+                    "when available. Reuse fresh receipts. For an approved implementation "
+                    f"turn the controller can register explicitly with: {command} begin. "
+                    "At delivery use check with purpose=completion and include its report in the reply. "
                     "No per-command monitoring; only registered investigations are checked. "
                     f"Registered scope: {state['scope'] or '(none)'}. "
                     f"Pending investigation: {state['active']}."
                 ),
             }}
+        elif name == "Stop":
+            result = stop_result(state, event)
         elif not state["active"]:
+            if "delivery" in state:
+                state["delivery"].pop("report", None)
             result = {}
         else:
             checkpoint = state["checkpoint"]
-            report = (
-                validate_checkpoint(state, checkpoint) if checkpoint
-                else {"ok": False, "errors": ["No evidence checkpoint for the active investigation"]}
-            )
-            if name == "PreToolUse":
-                if report["ok"] and checkpoint["purpose"] == "change":
-                    result = {}
-                else:
-                    reason = "; ".join(report["errors"]) or "Run a change checkpoint before writing"
-                    result = {"hookSpecificOutput": {
-                        "hookEventName": name, "permissionDecision": "deny",
-                        "permissionDecisionReason": f"Cortex evidence: {reason}",
-                    }}
-            elif report["ok"]:
-                state["active"] = False
+            report = source_checkpoint(state)
+            if report["ok"] and checkpoint["purpose"] == "change":
+                turn_id = require_text(event.get("turn_id"), "turn_id")
+                register_delivery(state, turn_id)
                 result = {}
             else:
-                turn_id = require_text(event.get("turn_id"), "turn_id")
-                reason = "; ".join(report["errors"])
-                if event.get("stop_hook_active") or state["continued_turn"] == turn_id:
-                    # 第二次仍不完整时结束续跑，保留失败事实，不把重试上限当作通过。
-                    result = {
-                        "continue": False,
-                        "systemMessage": f"Cortex evidence remains incomplete: {reason}",
-                    }
-                else:
-                    state["continued_turn"] = turn_id
-                    result = {
-                        "decision": "block",
-                        "reason": (
-                            f"Cortex evidence checkpoint failed: {reason}. "
-                            "Read only the missing ranges, or submit an analysis checkpoint "
-                            "with explicit unresolved claims and report the limitation. "
-                            "Do not treat this continuation as permission to edit."
-                        ),
-                    }
+                reason = "; ".join(report["errors"]) or "Run a change checkpoint before writing"
+                result = {"hookSpecificOutput": {
+                    "hookEventName": name, "permissionDecision": "deny",
+                    "permissionDecisionReason": f"Cortex evidence: {reason}",
+                }}
         save_state(conn, state)
         return result
     finally:
@@ -402,23 +531,41 @@ def run_cli(args, document=None):
     path = database_path(args.data_dir, args.session_id)
     conn, state = open_store(path, args.workspace)
     try:
-        state["active"] = True
-        state["checkpoint"] = None
+        delivery = state.get("delivery")
         if document is None:
-            document = load_input()
-        if args.command == "read":
-            result = read_batch(state, document)
-            status = 0
+            try:
+                document = load_input()
+            except (ValueError, OSError):
+                if args.command != "begin":
+                    state.update(active=True, checkpoint=None)
+                    if delivery:
+                        delivery.pop("report", None)
+                        delivery["source_turn"] = None
+                raise
+        if args.command == "begin":
+            turn_id = require_text(document.get("turn_id"), "turn_id")
+            register_delivery(state, turn_id, controller=True)
+            result = {"ok": True, "delivery_turn": turn_id}
+        elif args.command == "check" and document.get("purpose") == "completion":
+            result = submit_completion(state, document)
         else:
-            result = validate_checkpoint(state, document)
-            state["checkpoint"] = document
-            result["hook_observed"] = state["hook_seen"]
-            status = 0 if result["ok"] else 1
+            state.update(active=True, checkpoint=None)
+            if delivery:
+                delivery.pop("report", None)
+                # 未标注的调查沿用原会话证据门槛，不推定它属于之前中断的交付。
+                delivery["source_turn"] = None
+                if "turn_id" in document:
+                    delivery["source_turn"] = require_text(document["turn_id"], "turn_id")
+            if args.command == "read":
+                result = read_batch(state, document)
+            else:
+                result = validate_checkpoint(state, document)
+                state["checkpoint"] = document
+                result["hook_observed"] = state["hook_seen"]
         save_state(conn, state)
-        return result, status
+        return result, 0 if result.get("ok", True) else 1
     except Exception:
-        # 包括 JSON 解析失败；撤销旧检查后原样传播错误，禁止回退到旧通过状态。
-        state["checkpoint"] = None
+        # 保存已发生的失效操作；登记或提交报告不会取得新的写权限。
         save_state(conn, state)
         raise
     finally:
@@ -427,7 +574,7 @@ def run_cli(args, document=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("read", "check", "hook"))
+    parser.add_argument("command", choices=("read", "check", "begin", "hook"))
     parser.add_argument("--data-dir", default=os.environ.get("PLUGIN_DATA"))
     parser.add_argument("--session-id", default=os.environ.get("CODEX_THREAD_ID"))
     parser.add_argument("--workspace", default=os.getcwd())

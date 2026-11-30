@@ -11,7 +11,7 @@ description: Verify fresh evidence before claiming work is complete, fixed, vali
 
 - For repository conclusions, finish the [batch evidence checkpoint](../code-tracing/references/evidence-contract.md) using evidence current after the relevant changes. Reuse unchanged receipts; reread only invalidated or missing ranges.
 - Report structural checkpoint status separately from semantic correctness and task completion. An analysis checkpoint may legitimately contain inferred or unresolved claims; do not present those as established facts or use them as a change basis.
-- For implementation governed by an planned call chain and separate pseudocode, compare the final path with both. For a changed observable outcome, value, or state meaning, compare the final behavior or expression and lifecycle point with the confirmed mapping. Structural checkpoints, format checks, and tests alone do not prove semantic equivalence.
+- Compare the final path with its planned representation. For a combined form, recheck its stated mechanical or presentation-only basis against the final diff; use the normal form if that basis fails. Check the expression and lifecycle point for changed outcomes. Structural checks and tests alone do not prove semantic equivalence.
 - If a checkpoint fails, correct its specific evidence gap or narrow the claim. Do not add unrelated reads, a new review agent, or repeated automatic review rounds merely to make the gate pass.
 
 - Identify the evidence required for every completion, fix, implementation, validation, review, readiness, or passing claim.
@@ -51,12 +51,12 @@ When the controller is delivering an authorized implementation, perform the foll
 ## Claim Evidence
 
 - Requirement satisfied: Map every confirmed requirement to the delivered artifact or behavior and required validation evidence.
-- Plan semantics satisfied: For work with planned call chain and pseudocode, verify the final path against both; for changed outcomes, values, or state meanings, verify the final behavior or expression at the planned lifecycle point against the confirmed mapping.
+- Plan semantics satisfied: Verify the actual path against its planned representation and the meaning of any changed outcome at the approved lifecycle point.
 - Implementation complete: Confirm every planned task completed within confirmed scope.
 - Generated-code review complete: Confirm targeted after-generation code-standards review for all code generated or edited by Codex, and completion of any plan- or project-defined formatting.
 - Bug fixed: Confirm the root-cause correction with final evidence required by the user, current plan, or repository policy. Run a deterministic reproduction only when that scope defines or provides one.
 - Unit tests pass: Follow [Unit Test Selection](../writing-plans/SKILL.md#unit-test-selection). Confirm the exact selected cases actually ran after the final relevant code change and passed; a successful command with no matching cases is not passing evidence.
-- Unit tests not run: Report no matching existing test, inability to isolate the relevant case, or insufficient relevance evidence explicitly. This does not authorize adding tests and must not be reported as a pass.
+- Unit tests not run: State the missing assertion, lack of an in-scope runnable selector, or insufficient relevance evidence. A skipped case provides no passing evidence.
 - Lint passes: Run the required lint command after the final relevant change and confirm it reports no real issues.
 - Build passes: Run the required build command after the final relevant change and confirm it succeeds.
 - Review complete: Confirm the entire requested review scope was assessed and report formal findings, open questions, and residual risks accurately.
@@ -75,7 +75,7 @@ Before reporting, verify context contains only the user's explicit current requi
 
 Report only completed or changed work, verification performed and its result, whether the request-scoped complete plan was satisfied, and uncompleted work, failed checks, blocked validation, or residual risk. Distinguish `passed`, `not run`, `failed`, and `insufficient evidence`. Do not paste large logs, source files, diffs, or command output.
 
-For an implementation delivery, state requirement coverage, actual complexity and impact on existing business behavior in the initial response. Combine supported conclusions when useful, name specific deviations or gaps, and respect the user's requested output format.
+For a requested implementation, submit the [delivery checkpoint](../code-tracing/references/evidence-contract.md#implementation-delivery) after the final relevant change. Include its returned conclusions in the first delivery reply, in the user's requested layout. Use the actual evidence or specific missing check for each dimension. List every known failure with its disposition and retest or reason. Only report a fix as verified after the failed and affected checks have run successfully. For an interrupted handoff, state the reason, partial changes and what was verified. If enforcement is unavailable, still present these conclusions and identify the gap.
 
 ## Scope
 

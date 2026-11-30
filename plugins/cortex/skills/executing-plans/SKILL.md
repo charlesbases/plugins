@@ -9,7 +9,7 @@ description: Directly execute a user-approved complete engineering proposal with
 
 - Start only after the user confirms the complete current proposal with direct execution specified. Follow the [single proposal workflow](../using-cortex/SKILL.md#workflow-state); do not request another design, plan, or mode approval.
 - Review the confirmed plan against the current repository state before editing files.
-- Before editing under a newly presented or revised behavior-changing plan, including runtime output or log changes, verify its approved call-chain form and separate file-by-file pseudocode. Do not reopen an unchanged older approved plan solely because it predates this output format; return to planning or design when an actual implementation decision remains unapproved.
+- For newly presented or revised behavior-changing plans, check the approved [call-chain and pseudocode form](../writing-plans/SKILL.md#call-chain-and-pseudocode-output). Keep applicable older approvals. At entry or resumed delivery follow [implementation delivery](../code-tracing/references/evidence-contract.md#implementation-delivery), including explicit registration for Bash or a delivery-only turn.
 - Keep changes within the confirmed design, plan, and ownership boundaries; preserve existing user changes and edit only approved files.
 - Do not introduce unconfirmed behavior, data flow, contracts, abstractions, asynchronous work, caches, dependencies, tests, or validation.
 - Do not run Git mutation commands unless explicitly requested.
@@ -40,8 +40,8 @@ For each confirmed plan step:
 6. For changed non-Go files, run a formatter only when the confirmed plan or repository configuration defines its command; otherwise silently skip formatting.
 7. Use `cortex:code-standards` for the targeted after-generation review.
 8. Re-read changed context and the relevant call chain after behavior-affecting changes.
-9. For a behavior-changing step, compare the implemented end-to-end path with every approved chain sketch and pseudocode available in the plan; newly presented or revised plans require both. For a changed observable outcome, value, or state meaning, compare the actual behavior or expression and lifecycle point with the approved mapping. Local code details may differ, but material changes to planned file operations, caller-to-callee links, key branches, state changes, outputs, or persistence and external boundaries require the Stop And Replan handoff.
-10. After code changes, recheck the actual changed methods and candidate test assertions under [Unit Test Selection](../writing-plans/SKILL.md#unit-test-selection). Run only the mapped independently selectable cases within confirmed scope, or report the skip/insufficient-evidence reason; do not broaden to a file or package or add unplanned tests. Run other validation only within its confirmed scope.
+9. Compare the actual path with its approved representation. For a combined form, check its one-sentence basis against the entire final diff. If that basis fails, use the normal form for the actual behavior. For changed values or outcomes, check the approved expression and lifecycle point. Material changes to scope, key branches, state, outputs or external boundaries follow Stop And Replan.
+10. Recheck the actual changed methods and candidate assertions under [Unit Test Selection](../writing-plans/SKILL.md#unit-test-selection). Run the approved selector, including an explicitly mapped inseparable group, and verify its target case ran. Report an absent case or evidence gap. Keep other validation within its confirmed scope.
 
 ## Stop And Replan
 

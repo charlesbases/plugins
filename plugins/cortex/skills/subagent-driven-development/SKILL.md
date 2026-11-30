@@ -19,7 +19,7 @@ description: Coordinate confirmed implementation plans with two or more independ
 
 - Recover the approved complete proposal, its approving instruction, SDD mode, scoped task authority, and handoff reason. Preserve approval for unchanged scope; use the single proposal gate when complete content or approval is absent.
 - Missing recovery artifact paths or their creation tasks require a revised complete proposal before creating them.
-- Before dispatching a newly proposed or revised behavior-changing task, require its approved code-level chain segment and separate file-by-file pseudocode. Do not reopen an unchanged older approved proposal solely for format.
+- Before dispatch, check the approved representation under [Call Chain And Pseudocode Output](../writing-plans/SKILL.md#call-chain-and-pseudocode-output). Keep applicable older approvals. The controller registers its own [delivery turn](../code-tracing/references/evidence-contract.md#implementation-delivery) before dispatch and again on resumed delivery. Workers return evidence to the controller.
 - Changed design or task decisions follow using-cortex's Proposal Revision and brainstorming's Revision Evidence. A controller brief authorizes only its approved task scope; implementers return decisions rather than requesting user approval.
 
 ## Persistent Task Record
@@ -44,10 +44,10 @@ description: Coordinate confirmed implementation plans with two or more independ
    - the task's project role and directly relevant interfaces or completed-task facts;
    - binding constraints from the confirmed plan, including the plan ID and approved revision, the implementer role, and the controller's authorization for this task's exact writes and validation;
    - the report path and return contract.
-3. Keep exact values, file lists, acceptance criteria, and validation requirements in every brief. For unit tests, include the changed-method-to-case mapping, exact selectors, or skip reasons from [Unit Test Selection](../writing-plans/SKILL.md#unit-test-selection). For a behavior-changing task with approved call chain and pseudocode, include only its relevant segments and any applicable outcome-to-behavior or value mapping. Do not require these materials for tasks without behavior changes. Do not provide the controller's history, prior-task summaries, full plan, full diff, or unbounded repository context.
+3. Include exact values, files, acceptance criteria, task-local segments of the approved representation, changed-method test selectors or skip reasons, and applicable outcome mappings in each brief. Include any approved inseparable group with its target assertion. Keep controller history, unrelated summaries, the full plan and unbounded diffs out of the brief.
 4. Authorize the implementer to execute only its task brief under this skill's confirmed design, plan, and validation scope. Require `cortex:code-tracing` when source evidence is missing and `cortex:code-standards` before code generation. Do not invoke `cortex:executing-plans` or `cortex:verification-before-completion` from an implementer task.
 5. For changed Go files, select exactly one formatter with `command -v gofumpt`: when found, run `gofumpt -w <changed-go-files>`; only when not found, silently run `gofmt -w <changed-go-files>`. Do not run both in sequence or switch tools when the selected formatter fails; report that failure. For changed non-Go files, run a formatter only when the confirmed plan or repository configuration defines its command; otherwise silently skip formatting.
-6. Use `cortex:code-standards` for the targeted after-generation review after the formatting step. After code changes, recheck the final diff and candidate test assertions under Unit Test Selection before running only the approved matching cases; skip absent or non-isolatable cases without adding unplanned tests.
+6. Perform targeted after-generation code-standards review after formatting. Recheck the diff and applicable assertions. Run only the selector approved under [Unit Test Selection](../writing-plans/SKILL.md#unit-test-selection), confirm the target case ran, and report gaps.
 7. Require a full report in `task-<n>-report.md`: changed files, implementation evidence, source assumptions, validation commands and results, self-review, and concerns.
 8. Require a short return message containing only `DONE`, `DONE_WITH_CONCERNS`, `NEEDS_CONTEXT`, or `BLOCKED`; changed-file list; one-line validation result; concerns; and the report path.
 
@@ -64,7 +64,7 @@ description: Coordinate confirmed implementation plans with two or more independ
 2. Give it the task brief, implementer report, task-scoped changed-file or diff evidence, and binding constraints. Never give it controller history.
 3. Require the review subagent to return the complete review result and a short verdict in its response. A reviewer may neither create nor write controller-owned artifacts, and must not return an artifact path.
 4. Recheck each cited source, call-chain, and diff fact before accepting the review conclusion. Treat unproven concerns as the open questions or residual risks defined by `cortex:requesting-code-review`.
-5. For a behavior-changing task with approved call chain and pseudocode, compare the implementation with its task brief and applicable outcome mapping. Return material deviations to the controller's complete-proposal revision workflow.
+5. Compare changed behavior with the approved representation and applicable outcome mapping. Return material deviations to the controller's complete-proposal revision workflow.
 6. After those checks, the controller writes the complete review result to the already controller-owned `task-<n>-review.md` and records the review verdict and every unresolved item in `progress.md`.
 
 ## Fix Loop

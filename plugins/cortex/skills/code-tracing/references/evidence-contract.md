@@ -28,6 +28,7 @@ Example read input:
 
 ~~~json
 {
+  "turn_id": "<current host turn_id>",
   "scope": "Determine whether the missing-table branch is reachable",
   "files": [
     {"path": "table.py", "start": 1, "end": 35},
@@ -66,6 +67,7 @@ Example analysis input, replacing receipt ids with actual returned ids:
 ~~~json
 {
   "purpose": "analysis",
+  "turn_id": "<current host turn_id>",
   "claims": [{
     "id": "C1",
     "text": "The current project requires a missing-table recovery branch",
@@ -123,6 +125,30 @@ reconcile prerequisites, caller/callee behavior, and relevant counterexamples.
 If runtime state, external configuration, timing, or instance identity is
 unknown, preserve that gap. An available API is not a current caller; a
 downstream improvement is not proof that an upstream failure is repaired.
+
+## Implementation delivery
+
+The controller uses the host session and the actual `turn_id` supplied by UserPromptSubmit. A permitted non-context write through PreToolUse in a registered investigation registers that turn. A proposal's change check alone does not. For Bash implementation, delegated writes, an unregistered write or resumed delivery with no new edit, run the existing helper prefix with **begin** and input `{"turn_id":"<host turn_id>"}` before doing that work. Begin is idempotent within the turn and preserves existing evidence and write checks. Only the controller may explicitly rebind an interrupted delivery to its current turn; a worker never registers or submits on its behalf. Supply the current `turn_id` on source read/check inputs so independent investigations in later turns retain their normal evidence checks.
+
+After the final change, finish the usual source check with fresh claims. Submit **check** with the following shape, substituting observations from the actual work. The helper revalidates the current source checkpoint. Include its returned `report` lines in the delivery reply; store no report in the requirements file. The structured `ok` covers the submission. `acceptance` distinguishes passed, incomplete and not_delivered.
+
+~~~json
+{
+  "purpose": "completion", "turn_id": "<host turn_id>",
+  "requirements": {"status":"passed","detail":"The approved save case ran and passed."},
+  "complexity": {"status":"passed","detail":"The final save path adds no branch or stored value."},
+  "impact": {"status":"insufficient","detail":"The old client was unavailable for the agreed integration check."},
+  "issues":[{"issue":"Duplicate save","status":"fixed","retest":"The original failing case and affected save case both passed."}]
+}
+~~~
+
+Use passed, failed, not_run or insufficient for each assessment. A failed assessment requires a corresponding open or unverified issue and its reason. A fixed issue requires the actual successful retest. Use an empty issues list when there are no known failures. The helper derives incomplete for any unmet or unverified assessment or outstanding issue. The controller evaluates the semantic evidence.
+
+The helper renders the overall result, each assessment status and each issue disposition with its evidence. Use the returned conclusion lines in the requested reply layout. Labels default to Chinese. Use `"presentation":"en"` for English. For other languages, `presentation` can map the labels used in this report to translations: requirements, complexity, impact, passed, failed, not_run, insufficient, issue, fixed, unverified, open, acceptance_passed, acceptance_incomplete, no_known_failures and not_delivered. The computed status selects its label. Omit the optional turn_id on ordinary source read/check only if unavailable; such investigations keep the original session-wide source gate.
+
+For a failed write, user pause or changed decision awaiting approval, submit `{"purpose":"completion","turn_id":"<host turn_id>","not_delivered":"<reason, partial changes and checks so far>"}` and include its report. A pause does not satisfy implementation acceptance. If a source investigation is outstanding, resolve its evidence or identify its gaps in an analysis check. Resume approved work under its new host turn. Further edits require fresh final evidence and a new report. Use a fresh read/check before further Bash edits; shell writes are outside the write hook.
+
+Stop rechecks source freshness and whether the report is present in the host's final message for the registered turn. Missing or unavailable visible text is an explicit gap. An honest incomplete report can end the turn with that result. Missing evidence or a missing report uses the existing one-continuation limit. The hook cannot certify business correctness or retract already visible prose. Pure questions, read-only analysis, proposals and context-only maintenance do not require delivery reports.
 
 ## Lightweight hooks
 

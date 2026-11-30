@@ -42,6 +42,9 @@ def load_context(event):
         "requirements need no rewrite. Respect explicit write prohibitions. "
         f"Session: {session_id}. Snapshot: {path.as_posix()}.\n"
     )
+    turn_id = event.get("turn_id")
+    if name == "UserPromptSubmit" and isinstance(turn_id, str) and turn_id.strip():
+        instruction += f"Current Cortex turn_id: {json.dumps(turn_id)}.\n"
     try:
         with path.open("rb") as snapshot:
             raw = snapshot.read(MAX_SNAPSHOT_BYTES + 1)
