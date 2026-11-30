@@ -1,0 +1,8 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pixelwright",
+  "version": "26.1130.0",
+  "description": "Plan complete native pixels, draw through Aseprite, independently verify and review layers, and export a usable atlas.",
+  "author": {"name": "rning"},
+  "keywords": ["aseprite", "pixel-art", "layers", "atlas", "verification"]
+}

@@ -1,0 +1,1318 @@
+{
+  "handshake_versions": [
+    "2024-11-05",
+    "2025-03-26",
+    "2025-06-18",
+    "2025-11-25"
+  ],
+  "initialize": {
+    "protocolVersion": "2025-11-25",
+    "capabilities": {
+      "prompts": {
+        "listChanged": false
+      },
+      "resources": {
+        "subscribe": false,
+        "listChanged": false
+      },
+      "tools": {
+        "listChanged": false
+      }
+    },
+    "serverInfo": {
+      "name": "pixelwright",
+      "version": "26.1130.1"
+    },
+    "instructions": "Read pixelwright://contract. Plan complete pixels before drawing. Use independent host agents for verification and visual review. Pass explicit project resource paths; retain one multi-layer ASE master."
+  },
+  "server/discover": {
+    "_meta": {
+      "io.modelcontextprotocol/serverInfo": {
+        "name": "pixelwright",
+        "version": "26.1130.1"
+      }
+    },
+    "ttlMs": 0,
+    "cacheScope": "private",
+    "supportedVersions": [
+      "2026-07-28"
+    ],
+    "capabilities": {
+      "prompts": {
+        "listChanged": true
+      },
+      "resources": {
+        "subscribe": true,
+        "listChanged": true
+      },
+      "tools": {
+        "listChanged": true
+      }
+    },
+    "instructions": "Read pixelwright://contract. Plan complete pixels before drawing. Use independent host agents for verification and visual review. Pass explicit project resource paths; retain one multi-layer ASE master.",
+    "resultType": "complete"
+  },
+  "tools/list": {
+    "tools": [
+      {
+        "name": "doctor",
+        "description": "Use the game's absolute project_root on first use to prepare its .venv. Standalone checks dependencies and the Aseprite file. With asset_path, verify its recorded executable and profile. Do not combine asset_path and aseprite_path.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "anyOf": [
+                {
+                  "description": "Native absolute path. Never inferred from the plugin process working directory.",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Asset Path"
+            },
+            "aseprite_path": {
+              "anyOf": [
+                {
+                  "description": "Native absolute path. Never inferred from the plugin process working directory.",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Aseprite Path"
+            },
+            "project_root": {
+              "anyOf": [
+                {
+                  "description": "Native absolute path. Never inferred from the plugin process working directory.",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Project Root"
+            }
+          },
+          "type": "object",
+          "title": "doctorArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "doctorDictOutput"
+        }
+      },
+      {
+        "name": "create_asset",
+        "description": "Create an unoccupied owned resource directory and freeze native canvas, palette, layer order, requirements and guides. Optional aseprite_path binds an existing absolute executable before resource writes. Does not draw or copy the binary.",
+        "inputSchema": {
+          "properties": {
+            "project_root": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Project Root",
+              "type": "string"
+            },
+            "resource_dir": {
+              "description": "Existing invoking-project resource convention, relative to project_root or absolute beneath it.",
+              "title": "Resource Dir",
+              "type": "string"
+            },
+            "asset_name": {
+              "title": "Asset Name",
+              "type": "string"
+            },
+            "config": {
+              "$ref": "#/$defs/AssetConfig"
+            },
+            "planner_id": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Planner Id",
+              "type": "string"
+            },
+            "aseprite_path": {
+              "anyOf": [
+                {
+                  "description": "Native absolute path. Never inferred from the plugin process working directory.",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Aseprite Path"
+            }
+          },
+          "required": [
+            "project_root",
+            "resource_dir",
+            "asset_name",
+            "config",
+            "planner_id"
+          ],
+          "type": "object",
+          "$defs": {
+            "AssetConfig": {
+              "additionalProperties": false,
+              "properties": {
+                "contract_version": {
+                  "const": 1,
+                  "default": 1,
+                  "title": "Contract Version",
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Width",
+                  "type": "integer"
+                },
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Height",
+                  "type": "integer"
+                },
+                "palette": {
+                  "patternProperties": {
+                    "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+                      "items": {
+                        "type": "integer"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "title": "Palette",
+                  "type": "object"
+                },
+                "layers": {
+                  "items": {
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "title": "Layers",
+                  "type": "array"
+                },
+                "requirements": {
+                  "items": {
+                    "$ref": "#/$defs/Requirement"
+                  },
+                  "minItems": 1,
+                  "title": "Requirements",
+                  "type": "array"
+                },
+                "guides": {
+                  "$ref": "#/$defs/Guides"
+                }
+              },
+              "required": [
+                "width",
+                "height",
+                "palette",
+                "layers",
+                "requirements"
+              ],
+              "title": "AssetConfig",
+              "type": "object"
+            },
+            "GuideLine": {
+              "additionalProperties": false,
+              "properties": {
+                "start": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Start",
+                  "type": "string"
+                },
+                "end": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "End",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "start",
+                "end"
+              ],
+              "title": "GuideLine",
+              "type": "object"
+            },
+            "Guides": {
+              "additionalProperties": false,
+              "properties": {
+                "points": {
+                  "patternProperties": {
+                    "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+                      "$ref": "#/$defs/Point"
+                    }
+                  },
+                  "title": "Points",
+                  "type": "object"
+                },
+                "lines": {
+                  "patternProperties": {
+                    "^[A-Za-z][A-Za-z0-9_-]{0,63}$": {
+                      "$ref": "#/$defs/GuideLine"
+                    }
+                  },
+                  "title": "Lines",
+                  "type": "object"
+                },
+                "parallel": {
+                  "items": {
+                    "$ref": "#/$defs/ParallelPair"
+                  },
+                  "title": "Parallel",
+                  "type": "array"
+                }
+              },
+              "title": "Guides",
+              "type": "object"
+            },
+            "ParallelPair": {
+              "additionalProperties": false,
+              "properties": {
+                "first": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "First",
+                  "type": "string"
+                },
+                "second": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Second",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "first",
+                "second"
+              ],
+              "title": "ParallelPair",
+              "type": "object"
+            },
+            "Point": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "title": "X",
+                  "type": "integer"
+                },
+                "y": {
+                  "title": "Y",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "title": "Point",
+              "type": "object"
+            },
+            "Requirement": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "text": {
+                  "maxLength": 8192,
+                  "minLength": 1,
+                  "title": "Text",
+                  "type": "string"
+                },
+                "targets": {
+                  "items": {
+                    "enum": [
+                      "layer",
+                      "composite",
+                      "atlas"
+                    ],
+                    "type": "string"
+                  },
+                  "title": "Targets",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "id",
+                "text"
+              ],
+              "title": "Requirement",
+              "type": "object"
+            }
+          },
+          "title": "create_assetArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "create_assetDictOutput"
+        }
+      },
+      {
+        "name": "submit_plan",
+        "description": "Freeze complete native RLE for ONLY the next layer or a bounded accepted-layer revision. Supply exactly one inline plan or resource-contained JSON plan_file. Unknown fields, omitted pixels and out-of-rectangle edits fail.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            },
+            "planner_id": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Planner Id",
+              "type": "string"
+            },
+            "plan": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/LayerPlan"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "plan_file": {
+              "anyOf": [
+                {
+                  "description": "Native absolute path. Never inferred from the plugin process working directory.",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plan File"
+            },
+            "revision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Revision"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "geometry_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Geometry Reason"
+            }
+          },
+          "required": [
+            "asset_path",
+            "planner_id"
+          ],
+          "type": "object",
+          "$defs": {
+            "BoundsCheck": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "bounds",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "rect": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Rect"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "rect"
+              ],
+              "title": "BoundsCheck",
+              "type": "object"
+            },
+            "EdgeCheck": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "edge",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Point"
+                    },
+                    {
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                      "type": "string"
+                    }
+                  ],
+                  "title": "Start"
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Point"
+                    },
+                    {
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                      "type": "string"
+                    }
+                  ],
+                  "title": "End"
+                },
+                "palette_id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Palette Id",
+                  "type": "string"
+                },
+                "outside": {
+                  "$ref": "#/$defs/Point"
+                },
+                "outside_palette_id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Outside Palette Id",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "start",
+                "end",
+                "palette_id",
+                "outside",
+                "outside_palette_id"
+              ],
+              "title": "EdgeCheck",
+              "type": "object"
+            },
+            "GuideCheck": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "guide_line",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "guide": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Guide",
+                  "type": "string"
+                },
+                "palette_id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Palette Id",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "guide",
+                "palette_id"
+              ],
+              "title": "GuideCheck",
+              "type": "object"
+            },
+            "LayerPlan": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "rows": {
+                  "items": {
+                    "items": {
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "prefixItems": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                          "type": "string"
+                        }
+                      ],
+                      "type": "array"
+                    },
+                    "type": "array"
+                  },
+                  "title": "Rows",
+                  "type": "array"
+                },
+                "rationale": {
+                  "maxLength": 8192,
+                  "minLength": 1,
+                  "title": "Rationale",
+                  "type": "string"
+                },
+                "checks": {
+                  "items": {
+                    "discriminator": {
+                      "mapping": {
+                        "bounds": "#/$defs/BoundsCheck",
+                        "edge": "#/$defs/EdgeCheck",
+                        "guide_line": "#/$defs/GuideCheck",
+                        "line": "#/$defs/LineCheck",
+                        "probe": "#/$defs/ProbeCheck"
+                      },
+                      "propertyName": "kind"
+                    },
+                    "oneOf": [
+                      {
+                        "$ref": "#/$defs/BoundsCheck"
+                      },
+                      {
+                        "$ref": "#/$defs/ProbeCheck"
+                      },
+                      {
+                        "$ref": "#/$defs/LineCheck"
+                      },
+                      {
+                        "$ref": "#/$defs/EdgeCheck"
+                      },
+                      {
+                        "$ref": "#/$defs/GuideCheck"
+                      }
+                    ]
+                  },
+                  "minItems": 2,
+                  "title": "Checks",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "id",
+                "rows",
+                "rationale",
+                "checks"
+              ],
+              "title": "LayerPlan",
+              "type": "object"
+            },
+            "LineCheck": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "line",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "start": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Point"
+                    },
+                    {
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                      "type": "string"
+                    }
+                  ],
+                  "title": "Start"
+                },
+                "end": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/Point"
+                    },
+                    {
+                      "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                      "type": "string"
+                    }
+                  ],
+                  "title": "End"
+                },
+                "palette_id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Palette Id",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "start",
+                "end",
+                "palette_id"
+              ],
+              "title": "LineCheck",
+              "type": "object"
+            },
+            "Point": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "title": "X",
+                  "type": "integer"
+                },
+                "y": {
+                  "title": "Y",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "title": "Point",
+              "type": "object"
+            },
+            "ProbeCheck": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "const": "probe",
+                  "title": "Kind",
+                  "type": "string"
+                },
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "point": {
+                  "$ref": "#/$defs/Point"
+                },
+                "palette_id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Palette Id",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "id",
+                "point",
+                "palette_id"
+              ],
+              "title": "ProbeCheck",
+              "type": "object"
+            },
+            "Rect": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "title": "X",
+                  "type": "integer"
+                },
+                "y": {
+                  "title": "Y",
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Width",
+                  "type": "integer"
+                },
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Height",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "title": "Rect",
+              "type": "object"
+            },
+            "Revision": {
+              "additionalProperties": false,
+              "properties": {
+                "rect": {
+                  "$ref": "#/$defs/Rect"
+                },
+                "reason": {
+                  "maxLength": 8192,
+                  "minLength": 1,
+                  "title": "Reason",
+                  "type": "string"
+                },
+                "geometry_reason": {
+                  "anyOf": [
+                    {
+                      "maxLength": 8192,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "title": "Geometry Reason"
+                }
+              },
+              "required": [
+                "rect",
+                "reason"
+              ],
+              "title": "Revision",
+              "type": "object"
+            }
+          },
+          "title": "submit_planArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "submit_planDictOutput"
+        }
+      },
+      {
+        "name": "render_layer",
+        "description": "Use fixed Aseprite Lua to blank-paint the frozen plan into one multi-layer candidate; never infer pixels, scale or use generative images. Rerender invalidates prior candidate evidence.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            },
+            "implementer_id": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Implementer Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "asset_path",
+            "implementer_id"
+          ],
+          "type": "object",
+          "title": "render_layerArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "render_layerDictOutput"
+        }
+      },
+      {
+        "name": "verify",
+        "description": "Independently decode plan pixels in Python and inspect actual ASE layers/cels/composite, or verify every atlas pixel and metadata. Mechanical passing never grants visual approval.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            },
+            "target": {
+              "enum": [
+                "layer",
+                "composite",
+                "atlas"
+              ],
+              "title": "Target",
+              "type": "string"
+            },
+            "verifier_id": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Verifier Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "asset_path",
+            "target",
+            "verifier_id"
+          ],
+          "type": "object",
+          "title": "verifyArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "verifyDictOutput"
+        }
+      },
+      {
+        "name": "review",
+        "description": "Record an independent visual verdict bound to current fingerprints and all relevant requirements. View clean composition then native details. Composite acceptance commits; atlas acceptance publishes. Role strings are audit labels, not isolation.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            },
+            "target": {
+              "enum": [
+                "layer",
+                "composite",
+                "atlas"
+              ],
+              "title": "Target",
+              "type": "string"
+            },
+            "reviewer_id": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Reviewer Id",
+              "type": "string"
+            },
+            "verdict": {
+              "enum": [
+                "accept",
+                "reject"
+              ],
+              "title": "Verdict",
+              "type": "string"
+            },
+            "observations": {
+              "minLength": 1,
+              "title": "Observations",
+              "type": "string"
+            },
+            "requirement_checks": {
+              "items": {
+                "$ref": "#/$defs/RequirementCheck"
+              },
+              "title": "Requirement Checks",
+              "type": "array"
+            },
+            "clean_viewed": {
+              "title": "Clean Viewed",
+              "type": "boolean"
+            },
+            "native_viewed": {
+              "title": "Native Viewed",
+              "type": "boolean"
+            },
+            "independent_session": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Independent Session",
+              "type": "string"
+            }
+          },
+          "required": [
+            "asset_path",
+            "target",
+            "reviewer_id",
+            "verdict",
+            "observations",
+            "requirement_checks",
+            "clean_viewed",
+            "native_viewed",
+            "independent_session"
+          ],
+          "type": "object",
+          "$defs": {
+            "RequirementCheck": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "passed": {
+                  "title": "Passed",
+                  "type": "boolean"
+                },
+                "observation": {
+                  "maxLength": 8192,
+                  "minLength": 1,
+                  "title": "Observation",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "passed",
+                "observation"
+              ],
+              "title": "RequirementCheck",
+              "type": "object"
+            }
+          },
+          "title": "reviewArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "reviewDictOutput"
+        }
+      },
+      {
+        "name": "compose",
+        "description": "Reopen the layer-reviewed multi-layer candidate for composition. Requires passing mechanical and visual layer evidence; does not advance to the next layer until composite verify/review.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "asset_path"
+          ],
+          "type": "object",
+          "title": "composeArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "composeDictOutput"
+        }
+      },
+      {
+        "name": "export_atlas",
+        "description": "Build native PNG and metadata with Aseprite from all accepted source layers: named subsets, crops, anchors, state/direction labels and deterministic shelves. No rotation or scaling. Requires atlas verify/review to publish.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            },
+            "spec": {
+              "$ref": "#/$defs/AtlasSpec"
+            },
+            "implementer_id": {
+              "description": "Host agent/session audit label; not an authenticated identity.",
+              "maxLength": 256,
+              "minLength": 1,
+              "title": "Implementer Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "asset_path",
+            "spec",
+            "implementer_id"
+          ],
+          "type": "object",
+          "$defs": {
+            "AtlasEntry": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Name",
+                  "type": "string"
+                },
+                "layer_ids": {
+                  "items": {
+                    "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "title": "Layer Ids",
+                  "type": "array"
+                },
+                "crop": {
+                  "$ref": "#/$defs/Rect"
+                },
+                "anchor": {
+                  "$ref": "#/$defs/Point"
+                },
+                "state": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "State",
+                  "type": "string"
+                },
+                "direction": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+                  "title": "Direction",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "layer_ids",
+                "crop",
+                "anchor",
+                "state",
+                "direction"
+              ],
+              "title": "AtlasEntry",
+              "type": "object"
+            },
+            "AtlasSpec": {
+              "additionalProperties": false,
+              "properties": {
+                "max_width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Max Width",
+                  "type": "integer"
+                },
+                "padding": {
+                  "default": 1,
+                  "maximum": 2048,
+                  "minimum": 0,
+                  "title": "Padding",
+                  "type": "integer"
+                },
+                "entries": {
+                  "items": {
+                    "$ref": "#/$defs/AtlasEntry"
+                  },
+                  "minItems": 1,
+                  "title": "Entries",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "max_width",
+                "entries"
+              ],
+              "title": "AtlasSpec",
+              "type": "object"
+            },
+            "Point": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "title": "X",
+                  "type": "integer"
+                },
+                "y": {
+                  "title": "Y",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ],
+              "title": "Point",
+              "type": "object"
+            },
+            "Rect": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "title": "X",
+                  "type": "integer"
+                },
+                "y": {
+                  "title": "Y",
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Width",
+                  "type": "integer"
+                },
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Height",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "title": "Rect",
+              "type": "object"
+            }
+          },
+          "title": "export_atlasArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "export_atlasDictOutput"
+        }
+      },
+      {
+        "name": "status",
+        "description": "Read phase, required next action, error, identities/evidence summaries, lock and current fingerprints. Report inconsistent or interrupted states without advancing.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "asset_path"
+          ],
+          "type": "object",
+          "title": "statusArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "statusDictOutput"
+        }
+      },
+      {
+        "name": "preview",
+        "description": "Read current owned layer/composite/atlas image and native metadata. Optional image content is <=500 KB; crops and nearest-neighbor scaling are labeled diagnostic. Never alter source pixels.",
+        "inputSchema": {
+          "properties": {
+            "asset_path": {
+              "description": "Native absolute path. Never inferred from the plugin process working directory.",
+              "title": "Asset Path",
+              "type": "string"
+            },
+            "target": {
+              "enum": [
+                "layer",
+                "composite",
+                "atlas"
+              ],
+              "title": "Target",
+              "type": "string"
+            },
+            "crop": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Rect"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "scale": {
+              "default": 1.0,
+              "exclusiveMinimum": 0,
+              "maximum": 16,
+              "title": "Scale",
+              "type": "number"
+            },
+            "include_image": {
+              "default": false,
+              "title": "Include Image",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "asset_path",
+            "target"
+          ],
+          "type": "object",
+          "$defs": {
+            "Rect": {
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "title": "X",
+                  "type": "integer"
+                },
+                "y": {
+                  "title": "Y",
+                  "type": "integer"
+                },
+                "width": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Width",
+                  "type": "integer"
+                },
+                "height": {
+                  "maximum": 2048,
+                  "minimum": 1,
+                  "title": "Height",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "x",
+                "y",
+                "width",
+                "height"
+              ],
+              "title": "Rect",
+              "type": "object"
+            }
+          },
+          "title": "previewArguments"
+        },
+        "outputSchema": {
+          "type": "object",
+          "additionalProperties": true,
+          "title": "previewDictOutput"
+        }
+      }
+    ]
+  },
+  "resources/list": {
+    "resources": [
+      {
+        "name": "contract",
+        "uri": "pixelwright://contract",
+        "description": "",
+        "mimeType": "text/markdown"
+      }
+    ]
+  }
+}
