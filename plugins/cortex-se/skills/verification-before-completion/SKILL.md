@@ -75,7 +75,9 @@ Before reporting, verify context contains only the user's explicit current requi
 
 Report only completed or changed work, verification performed and its result, whether the request-scoped complete plan was satisfied, and uncompleted work, failed checks, blocked validation, or residual risk. Distinguish `passed`, `not run`, `failed`, and `insufficient evidence`. Do not paste large logs, source files, diffs, or command output.
 
-For a requested implementation, submit the [delivery checkpoint](../code-tracing/references/evidence-contract.md#implementation-delivery) after the final relevant change. Include its returned conclusions in the first delivery reply, in the user's requested layout. Use the actual evidence or specific missing check for each dimension. List every known failure with its disposition and retest or reason. Only report a fix as verified after the failed and affected checks have run successfully. For an interrupted handoff, state the reason, partial changes and what was verified. If enforcement is unavailable, still present these conclusions and identify the gap.
+For an implementation delivery, compare every authorized F/C/V point with the final change, including requirement fit, actual complexity and existing behavior. Use the [delivery checkpoint](../code-tracing/references/evidence-contract.md#implementation-delivery) to update the same task’s acceptance.md with the actual result or reason and supporting evidence. Keep still-applicable results and mark affected points pending before further edits. Record each known failure and its disposition. A fix requires a successful retest of the original and affected cases.
+
+Include the returned short status link and key evidence in the first delivery reply. Name failed, unverified or repaired items and give their reasons or retests. If only the visible link is missing, supplement the link. If the report, source evidence or implementation changed, reconcile and resubmit the affected results. For an interrupted handoff, state its reason and what was verified. If enforcement is unavailable, state the gap and the evidence you do have.
 
 ## Scope
 

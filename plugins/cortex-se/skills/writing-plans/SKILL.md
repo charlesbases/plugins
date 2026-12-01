@@ -53,6 +53,8 @@ For every task, specify:
 
 Do not use placeholders such as "add appropriate validation", "handle edge cases", "update related code", or "similar to the existing implementation".
 
+For a proposed implementation, present the current task’s acceptance checklist with the plan. Use stable F/C/V IDs for functions, constraints and independent verification points that actually apply. Give each point its observable criterion and verification method. Cover complexity and existing business behavior with concrete checks, sharing evidence when appropriate. Start with unchecked points. The controller registers this baseline before implementation under the [delivery contract](../code-tracing/references/evidence-contract.md#implementation-delivery). Keep the current session report in place while discussing a new plan. Revising requirements changes only the authorized criteria and invalidates affected results. This step uses the existing implementation authority.
+
 ## Call Chain And Pseudocode Output
 
 - The chain and file-by-file pseudocode may be combined only when **every edit** is a demonstrably semantics-preserving mechanical edit (such as formatter-only layout or a statically bound local rename), or equivalent human-facing wording with established consumers. State the concrete evidence in one sentence. A log consumed by an alert or parser, unknown consumers, an executable instruction, and a changed condition or contract require the normal form. File count and diff size do not establish eligibility. Preserve explicit user format requests, the design assessment, request-scoped authority and final verification.

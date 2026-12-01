@@ -1,6 +1,6 @@
 {
   "name": "cortex",
-  "version": "26.1130.0",
+  "version": "26.1201.0",
   "description": "A disciplined software engineering workflow for coding agents: brainstorming, code tracing, planning, code standards, debugging, code review, and verification.",
   "author": {
     "name": "rning"

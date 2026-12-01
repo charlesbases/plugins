@@ -2,6 +2,7 @@
 """Save source code credentials by investigation batch and check the evidentiary obligations of the claims in key locations."""
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -10,6 +11,7 @@ import re
 import shlex
 import sqlite3
 import sys
+import tempfile
 import time
 
 
@@ -286,132 +288,347 @@ def source_checkpoint(state):
     return validate_checkpoint(state, state["checkpoint"])
 
 
-def register_delivery(state, turn_id, *, controller=False):
-    delivery = state.get("delivery")
-    if not delivery or delivery.get("ended") or (controller and delivery["turn_id"] != turn_id):
-        state["delivery"] = {"turn_id": turn_id, "source_turn": turn_id}
-    else:
-        # 新的写入意图使已准备的报告失效；子任务不能接管正在交付的轮次。
-        delivery.pop("report", None)
+def session_file(session_id, filename):
+    if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", session_id):
+        raise EvidenceError("A valid host session_id is required")
+    home = Path(os.environ.get("HOME") or Path.home())
+    if not home.is_absolute():
+        raise EvidenceError("The user home directory must be absolute")
+    target = home.resolve() / ".sessions" / session_id / filename
+    if target.resolve() != target:
+        raise EvidenceError(f"Redirected session file: {target}")
+    return target
 
 
-def completion_report(document):
+def report_labels(presentation):
     labels = {
-        "requirements": "需求覆盖", "complexity": "实际复杂度", "impact": "既有业务影响",
         "passed": "通过", "failed": "失败", "not_run": "未验证", "insufficient": "证据不足",
-        "issue": "问题", "fixed": "已修且复验通过", "unverified": "已修待复验", "open": "未解决",
-        "acceptance_passed": "验收通过", "acceptance_incomplete": "验收未完成",
-        "no_known_failures": "问题处置：无已知失败项。", "not_delivered": "本轮未交付",
+        "pending": "待验证", "issue": "问题", "fixed": "已修且复验通过",
+        "unverified": "已修待复验", "open": "未解决", "acceptance_passed": "验收通过",
+        "acceptance_incomplete": "验收未完成", "not_delivered": "本轮未交付",
+        "method": "验证方法", "result": "验证结果", "fix": "修正", "retest": "复验", "previous_retest": "上次复验",
+        "observed": "首次观察",
     }
+    if presentation is None:
+        return labels
+    if presentation == "en":
+        return {key: key.replace("_", " ") for key in labels}
+    if not isinstance(presentation, dict) or presentation.keys() - labels.keys():
+        raise EvidenceError("presentation must be en or a mapping of report labels")
+    return {key: require_text(presentation.get(key, value), key).strip() for key, value in labels.items()}
+
+
+def task_outcome(task):
+    if task.get("pause"):
+        return "not_delivered"
+    if all(point.get("status") == "passed" for point in task["items"].values()):
+        return "passed"
+    return "incomplete"
+
+
+def status_link(path, labels, outcome):
+    key = "not_delivered" if outcome == "not_delivered" else "acceptance_" + outcome
+    target = path.as_posix()
+    if re.search(r"\s|[()]", target):
+        target = f"<{target}>"
+    return f"[{labels[key]}]({target})"
+
+
+def render_checklist(task):
+    labels = report_labels(task.get("presentation"))
+    outcome = task_outcome(task)
+    key = "not_delivered" if outcome == "not_delivered" else "acceptance_" + outcome
+    lines = [f"# {task['title']}", "", labels[key], ""]
+    if task.get("pause"):
+        lines.extend([task["pause"], ""])
+    for item_id, point in task["items"].items():
+        status = point.get("status", "pending")
+        mark = "x" if status == "passed" else " "
+        lines.append(f"- [{mark}] {item_id}　{point['criterion']}")
+        lines.append(f"  - {labels['method']}　{point['method']}")
+        result = labels[status]
+        if point.get("evidence"):
+            result += "　" + point["evidence"]
+        lines.append(f"  - {labels['result']}　{result}")
+        for name, issue in point.get("issues", {}).items():
+            lines.append(f"  - {labels['issue']} [{labels[issue['status']]}]　{name}")
+            if issue.get("observed"):
+                lines.append(f"    - {labels['observed']}　{issue['observed']}")
+            if issue.get("fix"):
+                lines.append(f"    - {labels['fix']}　{issue['fix']}")
+            if issue.get("retest"):
+                key = "retest" if issue["status"] == "fixed" else "previous_retest"
+                lines.append(f"    - {labels[key]}　{issue['retest']}")
+            if issue["status"] != "fixed":
+                lines.append("    - " + issue["reason"])
+    return ("\n".join(" ".join(line.splitlines()) for line in lines) + "\n").encode("utf-8")
+
+
+def publish_checklist(path, task):
+    content = render_checklist(task)
+    digest = hashlib.sha256(content).hexdigest()
+    if not path.is_file() or path.read_bytes() != content:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".acceptance-", delete=False) as stream:
+            temporary = Path(stream.name)
+        try:
+            temporary.write_bytes(content)
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+    task["sha256"] = digest
+
+
+def checklist_items(rows, previous):
+    items = {}
+    for row in require_list(rows, "items"):
+        if not isinstance(row, dict):
+            raise EvidenceError("Each checklist item must be an object")
+        item_id = require_text(row.get("id"), "item.id")
+        if not re.fullmatch(r"[FCV][1-9][0-9]*", item_id) or item_id in items:
+            raise EvidenceError(f"Invalid or duplicate checklist ID: {item_id}")
+        point = {key: require_text(row.get(key), "item." + key).strip() for key in ("criterion", "method")}
+        saved = copy.deepcopy(previous.get(item_id, {}))
+        if any(saved.get(key) != value for key, value in point.items()):
+            invalidate_point(saved)
+        saved.update(point)
+        items[item_id] = saved
+    if not items:
+        raise EvidenceError("The authorized checklist must contain at least one item")
+    return items
+
+
+def invalidate_point(point):
+    point.pop("status", None)
+    point.pop("evidence", None)
+    for issue in point.get("issues", {}).values():
+        if issue["status"] == "fixed":
+            issue.update(status="unverified", reason="Further changes require a new retest")
+
+
+def invalidate_points(task, affected):
+    for item_id in affected:
+        if not isinstance(item_id, str) or item_id not in task["items"]:
+            raise EvidenceError(f"Unknown affected checklist item: {item_id}")
+        invalidate_point(task["items"][item_id])
+
+
+def begin_delivery(state, document, path):
+    turn_id = require_text(document.get("turn_id"), "turn_id")
+    task_id = require_text(document.get("task"), "task")
+    current = state.get("acceptance_task")
+    resume = current is not None and current["id"] == task_id
+    outstanding = []
+    if current and not resume:
+        if document.get("replaces") != current["id"]:
+            raise EvidenceError(f"Starting a different task requires replaces={current['id']}")
+        outstanding = [key for key, point in current["items"].items() if point.get("status") != "passed"]
+        if not outstanding and (current.get("pause") or state.get("delivery")):
+            outstanding = ["delivery"]
+    elif not current and path.exists():
+        # 外置文件尚无本会话的基线，需先交接，不能直接覆盖。
+        outstanding = ["delivery"]
+    if outstanding:
+        handoff = document.get("handoff")
+        missing = [key for key in outstanding
+                   if not isinstance(handoff, dict) or not isinstance(handoff.get(key), str)
+                   or not handoff[key].strip()]
+        if missing:
+            raise EvidenceError("Record the authorized handoff for: " + ", ".join(missing))
+    task = copy.deepcopy(current) if resume else {"id": task_id, "items": {}}
+    if "items" in document or not resume:
+        title = require_text(document.get("title"), "title").strip()
+        items = checklist_items(document.get("items"), task["items"])
+        if resume and (items != task["items"] or title != task["title"]):
+            require_text(document.get("revision"), "authorized revision")
+        task.update(title=title, items=items)
+    elif "title" in document or "revision" in document:
+        raise EvidenceError("A revision requires the complete current items and title")
     if "presentation" in document:
-        presentation = document["presentation"]
-        if presentation == "en":
-            labels = {key: key.replace("_", " ") for key in labels}
-        elif isinstance(presentation, dict) and not (presentation.keys() - labels.keys()):
-            for key, value in presentation.items():
-                labels[key] = require_text(value, f"presentation.{key}").strip()
-        else:
-            raise EvidenceError("presentation must be en or a mapping of report labels")
-    if "not_delivered" in document:
-        reason = require_text(document["not_delivered"], "not_delivered").strip()
-        return "not_delivered", f"{labels['not_delivered']}: {reason}"
-
-    lines = []
-    assessment_statuses = set()
-    for field in ("requirements", "complexity", "impact"):
-        assessment = document.get(field)
-        if not isinstance(assessment, dict):
-            raise EvidenceError(f"{field} requires status and detail")
-        status = require_text(assessment.get("status"), f"{field}.status")
-        if status not in ("passed", "failed", "not_run", "insufficient"):
-            raise EvidenceError(f"Invalid {field}.status: {status}")
-        detail = require_text(assessment.get("detail"), f"{field}.detail").strip()
-        lines.append(f"{labels[field]} [{labels[status]}]: {detail}")
-        assessment_statuses.add(status)
-
-    issues = require_list(document.get("issues"), "issues")
-    has_unresolved_issue = False
-    for issue in issues:
-        if not isinstance(issue, dict):
-            raise EvidenceError("Each verification issue must be an object")
-        text = require_text(issue.get("issue"), "issue").strip()
-        status = require_text(issue.get("status"), "issue.status")
-        if status not in ("fixed", "unverified", "open"):
-            raise EvidenceError(f"Invalid issue.status: {status}")
-        field = "retest" if status == "fixed" else "reason"
-        detail = require_text(issue.get(field), f"issue.{field}").strip()
-        lines.append(f"{labels['issue']} [{labels[status]}]: {text} — {detail}")
-        if status != "fixed":
-            has_unresolved_issue = True
-    if "failed" in assessment_statuses and not has_unresolved_issue:
-        raise EvidenceError("A failed assessment requires an open or unverified issue and its reason")
-    if not issues:
-        lines.append(labels["no_known_failures"])
-    passed = assessment_statuses == {"passed"} and not has_unresolved_issue
-    lines.insert(0, labels["acceptance_passed" if passed else "acceptance_incomplete"])
-    return ("passed" if passed else "incomplete"), "\n".join(lines)
+        report_labels(document["presentation"])
+        task["presentation"] = document["presentation"]
+    affected = require_list(document.get("affected", []), "affected")
+    invalidate_points(task, affected)
+    task.pop("pause", None)
+    publish_checklist(path, task)
+    state["acceptance_task"] = task
+    previous = state.get("delivery", {})
+    if resume and previous.get("turn_id") == turn_id and "affected" not in document and "revision" not in document:
+        affected = previous.get("affected", [])
+    state["delivery"] = {"turn_id": turn_id, "source_turn": turn_id, "task": task_id}
+    if resume and previous.get("needs_source_check"):
+        state["delivery"]["needs_source_check"] = True
+    if affected:
+        state["delivery"]["affected"] = affected
+    return {"ok": True, "task": task_id, "delivery_turn": turn_id, "path": path.as_posix()}
 
 
-def submit_completion(state, document):
+def update_results(task, document):
+    seen = set()
+    for row in require_list(document.get("results", []), "results"):
+        if not isinstance(row, dict) or row.keys() - {"id", "status", "evidence"}:
+            raise EvidenceError("A result accepts only id, status and evidence")
+        item_id = require_text(row.get("id"), "result.id")
+        if item_id not in task["items"] or item_id in seen:
+            raise EvidenceError(f"Unknown or duplicate result ID: {item_id}")
+        seen.add(item_id)
+        status = require_text(row.get("status"), "result.status")
+        if status not in {"passed", "failed", "not_run", "insufficient"}:
+            raise EvidenceError(f"Invalid status for {item_id}: {status}")
+        evidence = require_text(row.get("evidence"), f"{item_id}.evidence").strip()
+        task["items"][item_id].update(status=status, evidence=evidence)
+
+    named = set()
+    for row in require_list(document.get("issues", []), "issues"):
+        if not isinstance(row, dict):
+            raise EvidenceError("Each issue must be an object")
+        item_id = require_text(row.get("id"), "issue.id")
+        name = require_text(row.get("issue"), "issue").strip()
+        if item_id not in task["items"] or (item_id, name) in named:
+            raise EvidenceError(f"Unknown item or duplicate issue: {item_id} / {name}")
+        named.add((item_id, name))
+        status = require_text(row.get("status"), "issue.status")
+        if status not in {"fixed", "unverified", "open"}:
+            raise EvidenceError(f"Invalid issue status for {item_id}: {status}")
+        point = task["items"][item_id]
+        issue = point.setdefault("issues", {}).setdefault(name, {})
+        issue["status"] = status
+        for key in (("fix", "retest") if status == "fixed" else ("reason",)):
+            issue[key] = require_text(row.get(key), f"{item_id}.{name}.{key}").strip()
+        if status == "fixed":
+            issue.pop("reason", None)
+        if "observed" not in issue and point.get("status") == "failed":
+            issue["observed"] = point["evidence"]
+
+    for item_id, point in task["items"].items():
+        unresolved = any(issue["status"] != "fixed" for issue in point.get("issues", {}).values())
+        if point.get("status") == "failed" and not unresolved:
+            raise EvidenceError(f"{item_id}: failed result needs an open or unverified issue")
+        if point.get("status") == "passed" and unresolved:
+            raise EvidenceError(f"{item_id}: unresolved issue needs a disposition and successful retest before passing")
+
+
+def submit_completion(state, document, path):
     turn_id = require_text(document.get("turn_id"), "turn_id")
     delivery = state.get("delivery")
     if not delivery or delivery.get("ended") or delivery["turn_id"] != turn_id:
         raise EvidenceError("No pending implementation delivery for this turn")
-    # 无效的重交不能回退到本轮上一份报告，也不能改变原有写权限。
     delivery.pop("report", None)
-    acceptance, report = completion_report(document)
+    current = state.get("acceptance_task")
+    if not current or delivery.get("task") != current["id"]:
+        raise EvidenceError("Recover the authorized checklist, run begin, and resubmit completion once")
+    if document.get("task") != current["id"]:
+        raise EvidenceError("Completion must identify the registered task")
     source = source_checkpoint(state)
     if not source["ok"]:
         return {"ok": False, "errors": source["errors"]}
-    if state["active"] and delivery.get("source_turn") not in (None, turn_id):
+    if delivery.get("needs_source_check"):
+        raise EvidenceError("Submit the final source check after the last implementation write")
+    if state["active"] and (delivery.get("source_turn") not in (None, turn_id)
+                            or state["checkpoint"].get("turn_id") not in (None, turn_id)):
         raise EvidenceError("Submit the final source evidence for the delivery turn")
-    delivery["report"] = report
-    return {"ok": True, "acceptance": acceptance, "report": report}
+    task = copy.deepcopy(current)
+    update_results(task, document)
+    task.pop("pause", None)
+    if "not_delivered" in document:
+        task["pause"] = require_text(document["not_delivered"], "not_delivered").strip()
+    publish_checklist(path, task)
+    state["acceptance_task"] = task
+    missing = [key for key, item in task["items"].items() if "status" not in item]
+    if missing and not task.get("pause"):
+        return {"ok": False, "missing": missing, "errors": ["Missing checklist results: " + ", ".join(missing)]}
+    delivery.pop("affected", None)
+    outcome = task_outcome(task)
+    link = status_link(path, report_labels(task.get("presentation")), outcome)
+    delivery["report"] = link
+    exceptions = [key for key, point in task["items"].items()
+                  if point.get("status") != "passed" or point.get("issues")]
+    return {"ok": True, "acceptance": outcome, "report": link, "path": path.as_posix(), "exceptions": exceptions}
+
+
+def visible_status_links(message, links):
+    found = set()
+    fence = None
+    list_indents = []
+    for line in message.expandtabs(4).splitlines():
+        body = line.lstrip(" ")
+        if not body:
+            continue
+        if fence:
+            closing = body.rstrip()
+            if closing.startswith(fence) and not closing.strip(fence[0]):
+                fence = None
+            continue
+        indent = len(line) - len(body)
+        while list_indents and indent < list_indents[-1]:
+            list_indents.pop()
+        if indent >= (list_indents[-1] if list_indents else 0) + 4:
+            continue
+        marker = re.match(r"(?:[-*+]|[0-9]{1,9}[.)]) +", body)
+        if marker:
+            list_indents.append(indent + marker.end())
+            body = body[marker.end():]
+        opening = re.match(r"`{3,}|~{3,}", body)
+        if opening:
+            fence = opening.group()
+            continue
+        # 只识别已生成的状态链接，跳过转义文字、行内代码及图片标记。
+        prose = re.sub(r"\\[\\\[`!]", " ", body)
+        prose = re.sub(r"(?<!`)(?P<span>`+)(?!`).*?(?<!`)(?P=span)(?!`)", "", prose)
+        prose = prose.replace("![", "")
+        found.update(link for link in links if link in prose)
+    return found
+
+
+def delivery_errors(state, event):
+    delivery = state["delivery"]
+    task = state.get("acceptance_task")
+    if not task or delivery.get("task") != task["id"]:
+        return ["Recover the authorized checklist, run begin, and resubmit completion once"]
+    if not delivery.get("report"):
+        missing = [key for key, point in task["items"].items() if "status" not in point]
+        detail = ", ".join(missing) if missing else "submit fresh completion evidence"
+        return ["Missing implementation acceptance report: " + detail]
+    path = session_file(event["session_id"], "acceptance.md")
+    if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != task["sha256"]:
+        return ["acceptance.md is missing or has changed; reconcile and resubmit completion"]
+    message = event.get("last_assistant_message")
+    if not isinstance(message, str) or not message.strip():
+        return ["报告可见性未核实：宿主未提供本轮回复"]
+    labels = report_labels(task.get("presentation"))
+    visible = {status_link(path, labels, result) for result in ("passed", "incomplete", "not_delivered")}
+    if visible_status_links(message, visible) != {delivery["report"]}:
+        return ["Include only the current acceptance status link: " + delivery["report"]]
+    return []
 
 
 def stop_result(state, event):
     turn_id = event.get("turn_id")
     delivery = state.get("delivery")
     due = delivery is not None and not delivery.get("ended") and delivery["turn_id"] == turn_id
-    # 中断前属于另一轮的证据不能阻塞本轮纯问答；新调查仍走原证据门槛。
+    # 中断轮次的证据不阻塞后来纯问答；当前源码调查继续沿用原门禁。
     check_source = state["active"] and (not delivery or delivery.get("source_turn") in (None, turn_id))
     errors = source_checkpoint(state)["errors"] if check_source else []
     if due:
-        report = delivery.get("report")
-        message = event.get("last_assistant_message")
-        if not report:
-            errors.append("Missing implementation acceptance report for this turn")
-        elif not isinstance(message, str) or not message.strip():
-            errors.append("报告可见性未核实：宿主未提供本轮回复")
-        elif not all(line in message for line in report.splitlines() if line):
-            errors.append("The delivery reply is missing the submitted verification conclusions")
+        errors.extend(delivery_errors(state, event))
     if not errors:
         if check_source:
             state["active"] = False
         if due:
             del state["delivery"]
         return {}
-
     turn_id = require_text(turn_id, "turn_id")
     reason = "; ".join(errors)
     if event.get("stop_hook_active") or state["continued_turn"] == turn_id:
         if due:
-            # 保留未通过的源码调查归属，下一轮获准的写入可以重新登记。
             delivery["ended"] = True
         label = "Cortex SE 验收未完成" if due else "Cortex SE evidence remains incomplete"
         return {"continue": False, "systemMessage": f"{label}: {reason}"}
     state["continued_turn"] = turn_id
-    instruction = (
-        "Submit check(purpose=completion) and include its report in the delivery reply; "
-        "for an interrupted delivery give not_delivered and its reason."
-        if due else
-        "Read only the missing ranges, or submit an analysis checkpoint "
-        "with explicit unresolved claims and report the limitation."
-    )
-    return {"decision": "block", "reason": (
-        f"Cortex SE evidence checkpoint failed: {reason}. {instruction} "
-        "Do not treat this continuation as permission to edit."
-    )}
+    if not due:
+        reason += ". Read the missing ranges or submit an analysis checkpoint with explicit gaps"
+    return {"decision": "block", "reason": f"Cortex SE evidence checkpoint failed: {reason}. "
+            "This continuation does not grant permission to edit."}
 
 
 def single_patch_filename(patch):
@@ -472,16 +689,46 @@ def is_context_only_patch(event):
     if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", session_id):
         return False
     try:
-        home = Path(os.environ.get("HOME") or Path.home())
-        if not home.is_absolute():
-            return False
-        expected = home.resolve() / ".sessions" / session_id / "context.md"
-        # 需求文件或其下级目录若重定向到别处，不扩大豁免范围。
-        if expected.resolve() != expected:
-            return False
-        return writes_only(event, expected)
+        return writes_only(event, session_file(session_id, "context.md"))
     except (OSError, ValueError, RuntimeError):
         return False
+
+
+def check_write(state, event):
+    checkpoint = state["checkpoint"]
+    source = source_checkpoint(state)
+    reason = "; ".join(source["errors"])
+    delivery = state.get("delivery")
+    turn_id = event.get("turn_id")
+    if state["active"] and not reason:
+        if checkpoint["purpose"] != "change":
+            reason = "Run a change checkpoint before writing"
+        elif (checkpoint.get("plan_file") and checkpoint.get("turn_id") == turn_id
+              and writes_only(event, checkpoint["plan_file"])):
+            return {}
+    if not reason and (state["active"] or delivery):
+        task = state.get("acceptance_task")
+        if not task or not delivery or delivery.get("ended") or delivery.get("task") != task["id"]:
+            reason = "The controller must run begin with the authorized checklist before implementation"
+        elif delivery["turn_id"] != turn_id and not event.get("agent_id"):
+            reason = "The controller must run begin with its current turn_id before a new or resumed write"
+        else:
+            # 只有主控能界定本次修改影响的条目；未标注范围时原有通过项需重新核实。
+            affected = delivery.get("affected", task["items"])
+            if any("status" in task["items"][key] for key in affected):
+                updated = copy.deepcopy(task)
+                invalidate_points(updated, affected)
+                publish_checklist(session_file(event["session_id"], "acceptance.md"), updated)
+                state["acceptance_task"] = updated
+            delivery.pop("report", None)
+            if state["active"]:
+                delivery["needs_source_check"] = True
+    if not reason:
+        return {}
+    return {"hookSpecificOutput": {
+        "hookEventName": "PreToolUse", "permissionDecision": "deny",
+        "permissionDecisionReason": f"Cortex SE evidence: {reason}",
+    }}
 
 
 def handle_hook(event, data_dir):
@@ -514,9 +761,10 @@ def handle_hook(event, data_dir):
                     "follow code-tracing/references/evidence-contract.md. Batch necessary "
                     f"ranges with: {command} read. Check claims with: {command} check. "
                     "Commands accept JSON on stdin. Include the current host turn_id on source reads/checks "
-                    "when available. Reuse fresh receipts. For a requested implementation "
-                    f"turn the controller can register explicitly with: {command} begin. "
-                    "At delivery use check with purpose=completion and include its report in the reply. "
+                    "when available. Reuse fresh receipts. For a requested implementation, before "
+                    f"writing, the controller registers the authorized checklist with: {command} begin. "
+                    "See the implementation delivery contract. At delivery submit check(purpose=completion) "
+                    "and include its short acceptance.md status link and key findings in your reply. "
                     "No per-command monitoring; only registered investigations are checked. "
                     f"Registered scope: {state['scope'] or '(none)'}. "
                     f"Pending investigation: {state['active']}."
@@ -524,35 +772,8 @@ def handle_hook(event, data_dir):
             }}
         elif name == "Stop":
             result = stop_result(state, event)
-        elif not state["active"]:
-            if "delivery" in state:
-                state["delivery"].pop("report", None)
-            result = {}
         else:
-            checkpoint = state["checkpoint"]
-            report = source_checkpoint(state)
-            reason = "; ".join(report["errors"])
-            if report["ok"] and checkpoint["purpose"] == "change":
-                turn_id = require_text(event.get("turn_id"), "turn_id")
-                plan_file = checkpoint.get("plan_file")
-                plan_only = (plan_file and checkpoint.get("turn_id") == turn_id
-                             and writes_only(event, plan_file))
-                if not plan_only:
-                    delivery = state.get("delivery")
-                    if (delivery and not delivery.get("ended") and delivery["turn_id"] != turn_id
-                            and not event.get("agent_id")):
-                        reason = ("Another turn owns the pending delivery. The controller must run begin "
-                                  "with its current turn_id before a new or resumed implementation write.")
-                    else:
-                        register_delivery(state, turn_id)
-            elif not reason:
-                reason = "Run a change checkpoint before writing"
-            result = {}
-            if reason:
-                result = {"hookSpecificOutput": {
-                    "hookEventName": name, "permissionDecision": "deny",
-                    "permissionDecisionReason": f"Cortex SE evidence: {reason}",
-                }}
+            result = check_write(state, event)
         save_state(conn, state)
         return result
     finally:
@@ -575,11 +796,9 @@ def run_cli(args, document=None):
                         delivery["source_turn"] = None
                 raise
         if args.command == "begin":
-            turn_id = require_text(document.get("turn_id"), "turn_id")
-            register_delivery(state, turn_id, controller=True)
-            result = {"ok": True, "delivery_turn": turn_id}
+            result = begin_delivery(state, document, session_file(args.session_id, "acceptance.md"))
         elif args.command == "check" and document.get("purpose") == "completion":
-            result = submit_completion(state, document)
+            result = submit_completion(state, document, session_file(args.session_id, "acceptance.md"))
         else:
             state.update(active=True, checkpoint=None)
             if delivery:
@@ -593,6 +812,8 @@ def run_cli(args, document=None):
             else:
                 result = validate_checkpoint(state, document)
                 state["checkpoint"] = document
+                if result["ok"] and delivery and document.get("turn_id") in (None, delivery["turn_id"]):
+                    delivery.pop("needs_source_check", None)
                 result["hook_observed"] = state["hook_seen"]
         save_state(conn, state)
         return result, 0 if result.get("ok", True) else 1

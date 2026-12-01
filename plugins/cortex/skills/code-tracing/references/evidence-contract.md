@@ -128,27 +128,43 @@ downstream improvement is not proof that an upstream failure is repaired.
 
 ## Implementation delivery
 
-The controller uses the host session and the actual `turn_id` supplied by UserPromptSubmit. A permitted non-context write through PreToolUse in a registered investigation registers that turn. A proposal's change check alone does not. For Bash implementation, delegated writes, an unregistered write or resumed delivery with no new edit, run the existing helper prefix with **begin** and input `{"turn_id":"<host turn_id>"}` before doing that work. Begin is idempotent within the turn and preserves existing evidence and write checks. Only the controller may explicitly rebind an interrupted delivery to its current turn; a worker never registers or submits on its behalf. Supply the current `turn_id` on source read/check inputs so independent investigations in later turns retain their normal evidence checks.
+The controller owns one current implementation checklist per session at `$HOME/.sessions/<session_id>/acceptance.md`, beside `context.md`. The fixed path always shows the current task. Keep the task name, outcome, known failures and important evidence in the delivery message for later reference. Questions, read-only reviews, snapshot maintenance and plan-only discussion leave the current report alone. To save a plan file explicitly requested by the user, declare its exact `plan_file` and current `turn_id` in the usual change check. A matching single-file plan write keeps the source gate and requires no implementation delivery. A mixed patch is an implementation write.
 
-After the final change, finish the usual source check with fresh claims. Submit **check** with the following shape, substituting observations from the actual work. The helper revalidates the current source checkpoint. Include its returned `report` lines in the delivery reply; store no report in the requirements file. The structured `ok` covers the submission. `acceptance` distinguishes passed, incomplete and not_delivered.
+**Before implementation.** Present the authorized scope as a short checklist in the plan. Show the observable criterion and verification method for each function (F), constraint (C) and independent verification (V). Cover requirement fit, expected complexity and existing behavior. Reuse an established test or evidence reference where it covers more than one point. After the complete proposal is approved, use the helper prefix from SessionStart with **begin** before the first implementation write, including Bash and delegated work. For example:
 
 ~~~json
-{
-  "purpose": "completion", "turn_id": "<host turn_id>",
-  "requirements": {"status":"passed","detail":"The approved save case ran and passed."},
-  "complexity": {"status":"passed","detail":"The final save path adds no branch or stored value."},
-  "impact": {"status":"insufficient","detail":"The old client was unavailable for the agreed integration check."},
-  "issues":[{"issue":"Duplicate save","status":"fixed","retest":"The original failing case and affected save case both passed."}]
-}
+{"turn_id":"<current turn>","task":"<first implementation turn>","title":"Save one order","items":[
+  {"id":"F1","criterion":"One save creates one order.","method":"Run the existing save case and count stored orders."},
+  {"id":"C1","criterion":"The existing client still receives its receipt.","method":"Compare its receipt with the baseline case."}
+]}
 ~~~
 
-Use passed, failed, not_run or insufficient for each assessment. A failed assessment requires a corresponding open or unverified issue and its reason. A fixed issue requires the actual successful retest. Use an empty issues list when there are no known failures. The helper derives incomplete for any unmet or unverified assessment or outstanding issue. The controller evaluates the semantic evidence.
+The helper registers this task separately from its current delivery turn and writes the unchecked checklist. The request or approval comes from the conversation. A change checkpoint or a file on disk cannot supply it. Only the controller calls begin or submits completion; workers return evidence. The registered source gate still applies to writes. Include the host turn on source read/check inputs when available. Bash writes remain the controller's responsibility.
 
-The helper renders the overall result, each assessment status and each issue disposition with its evidence. Use the returned conclusion lines in the requested reply layout. Labels default to Chinese. Use `"presentation":"en"` for English. For other languages, `presentation` can map the labels used in this report to translations: requirements, complexity, impact, passed, failed, not_run, insufficient, issue, fixed, unverified, open, acceptance_passed, acceptance_incomplete, no_known_failures and not_delivered. The computed status selects its label. Omit the optional turn_id on ordinary source read/check only if unavailable; such investigations keep the original session-wide source gate.
+**Continue, revise or switch.** Resume the same task with `{"turn_id":"<current turn>","task":"<same task>"}`. Repeating a registration preserves the checklist and valid results. Before changing previously checked behavior, pass its `affected` IDs to begin. This marks those points pending and their previously fixed issues awaiting retest. List all affected IDs before a Bash edit. A hooked implementation write without a declared subset invalidates all recorded item results. Reads/checks invalidate the short delivery receipt while preserving applicable verification evidence. After the last implementation write in a registered investigation, submit a fresh source check for the delivering turn. Further writes can use the existing change checkpoint while its receipts are current.
 
-For a failed write, user pause or changed decision awaiting approval, submit `{"purpose":"completion","turn_id":"<host turn_id>","not_delivered":"<reason, partial changes and checks so far>"}` and include its report. A pause does not satisfy implementation acceptance. If a source investigation is outstanding, resolve its evidence or identify its gaps in an analysis check. Resume approved work under its new host turn. Further edits require fresh final evidence and a new report. Use a fresh read/check before further Bash edits; shell writes are outside the write hook.
+For an authorized revision of the same task, send the complete current title and items with a nonempty `revision` describing the decision. A changed criterion or method starts pending. Keep known issues on the same ID, including their first observation and previous fix/retest. Use `affected` for other impacted items. Only revise or withdraw standards under the edition's usual authority. A result update can change only outcomes and evidence.
 
-Stop rechecks source freshness and whether the report is present in the host's final message for the registered turn. Missing or unavailable visible text is an explicit gap. An honest incomplete report can end the turn with that result. Missing evidence or a missing report uses the existing one-continuation limit. The hook cannot certify business correctness or retract already visible prose. Pure questions, read-only analysis, proposals and context-only maintenance do not require delivery reports.
+To start a distinct authorized task, supply a new task identifier and baseline, with `replaces` naming the preceding task. Finish the previous delivery or explain the authorized disposition of each unchecked item in the conversation. For unfinished items include those IDs in `handoff`, for example `{"C1":"The user withdrew the legacy-client requirement."}`. Use the key `delivery` for handoff of an otherwise pending delivery or an existing report without local registration. Keep the previous report while an independent plan is being discussed. After a switch, older conversation links resolve to the current report. Reports created before checklist registration require one fresh submission based on the original authorized plan, using evidence that still applies.
+
+**Verify and deliver.** Run the actual scoped checks. After the final change and source checkpoint, use **check** with `purpose=completion`, the current host turn and the registered task. Submit item results and named issues, for example:
+
+~~~json
+{"purpose":"completion","turn_id":"<current turn>","task":"<same task>","results":[
+  {"id":"F1","status":"passed","evidence":"The regression case stored exactly one order."},
+  {"id":"C1","status":"insufficient","evidence":"The legacy client is unavailable for the agreed check."}
+],"issues":[
+  {"id":"F1","issue":"The original case stored two orders","status":"fixed","fix":"Removed the duplicate save.","retest":"The original case and the adjacent retry case each stored one order."}
+]}
+~~~
+
+Only `passed` with supporting evidence is checked. Use `failed`, `not_run` or `insufficient` with the observed result or reason. A failed point requires a matching `open` or `unverified` issue and its `reason`. Update issues by item ID and full issue name. To mark an issue `fixed`, supply its `fix` and actual successful `retest`. A point with an unresolved issue cannot be marked passed. Diagnose unclear failures. Fix a proven deviation in scope, rerun failed and affected cases, and update the same point. Route changes to requirements, original business behavior or authorized scope through the existing revision process.
+
+Updates merge by ID. Missing results leave the valid updates in the report and name the IDs still needed. A supplement can submit just those IDs. A partial submission keeps the declared edit scope. Duplicate or unknown IDs, contradictory states and missing evidence reject that submission. An honest incomplete delivery can end with `acceptance=incomplete`. For a pause use `not_delivered` with the reason, partial changes and checks so far; item results can accompany it. The controller evaluates the substance of evidence.
+
+The helper writes the Markdown atomically and returns the overall outcome, exceptional IDs, path and a short clickable status link in `report`. Labels default to Chinese. Pass `presentation:"en"` on begin for English, or a mapping of displayed result labels for another language. The final response includes the **returned status link**, a short conclusion and any failure's disposition, retest or reason. A first-pass case can say that save and the legacy receipt passed. A fixed case can say the original case stored two orders and the retest stored one. The detailed checklist appears once in the file.
+
+Stop rechecks current source evidence, task/turn ownership, the published file digest and the status link in the final reply. Ordinary prose can be reworded freely. A status link inside a code example is displayed as text. A missing link for a current valid report only needs that link in the continuation. If the file was edited or removed, reconcile it with the authorized baseline and resubmit. An outdated source check still needs fresh evidence. A second unsuccessful Stop ends with an explicit incomplete result. Completing a turn keeps the current task and its report available for later work.
 
 ## Lightweight hooks
 
@@ -158,7 +174,9 @@ Stop rechecks source freshness and whether the report is present in the host's f
   `apply_patch` that only adds or updates this session's
   `$HOME/.sessions/<session_id>/context.md`. Mixed-file patches, other sessions,
   deletion, moves, redirected context paths and unrecognized inputs retain the
-  existing checks. This exception neither updates evidence state nor grants
+  existing checks. Implementation writes in an active investigation also require
+  the controller’s registered checklist. The single named plan file follows
+  the plan-only rule above. The context exception neither updates evidence state nor grants
   user or host permission. This is not a general filesystem security boundary
   and does not intercept shell writes.
 - Stop checks registered investigations once. It asks for one continuation
