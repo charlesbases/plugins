@@ -1,6 +1,6 @@
 # plugins
 
-`rning/plugins` 是 Codex 插件市场，市场名称为 `rning`。当前提供 Cortex 和 Cortex SE 两个工程开发流程插件。
+`rning/plugins` 是 Codex 插件市场，市场名称为 `rning`。当前提供 Cortex、Cortex SE 工程开发流程插件，以及 Pixelwright 像素素材制作插件。
 
 ## 目录结构
 
@@ -14,10 +14,17 @@
     │   ├── hooks/
     │   ├── scripts/
     │   └── skills/
-    └── cortex-se/
-        ├── .codex-plugin/plugin.json
-        ├── hooks/
+    ├── cortex-se/
+    │   ├── .codex-plugin/plugin.json
+    │   ├── hooks/
+    │   ├── scripts/
+    │   └── skills/
+    └── pixelwright/
+        ├── plugin.json
+        ├── mcp.json
         ├── scripts/
+        ├── src/pixelwright/
+        ├── lua/
         └── skills/
 ```
 
@@ -214,6 +221,22 @@ Cortex SE 同样使用 `$HOME/.sessions/<session_id>/context.md`；文件存在�
 | [systematic-debugging](plugins/cortex-se/skills/systematic-debugging/SKILL.md) | 证明观察到的失败根因 |
 | [requesting-code-review](plugins/cortex-se/skills/requesting-code-review/SKILL.md) | 基于源码证据审查改动 |
 | [verification-before-completion](plugins/cortex-se/skills/verification-before-completion/SKILL.md) | 用当前验证证据报告结果和缺口 |
+
+### Pixelwright
+
+Pixelwright 26.1130.1 把“先规划每个原生像素的颜色，再通过 Aseprite 逐层绘制”做成可复用流程。版本号沿用 Cortex 的“年末两位.月日.修订号”格式。规划者冻结完整 RLE 色图，实施者按图绘制，独立代理验证实际 ASE 的图层、像素和指定几何，再审查干净组合画面与原生细节；组合复核后才推进下一层。最终交付一个可编辑多图层 ASE、合成图和可使用的图集及元数据。
+
+- 入口：[pixelwright 技能](plugins/pixelwright/skills/pixelwright/SKILL.md)、[原生像素契约与十个工具](plugins/pixelwright/skills/pixelwright/references/spec.md)、[角色交接](plugins/pixelwright/skills/pixelwright/references/roles.md)。
+- 本机准备 Python 3.11+（含 `venv`、`ensurepip`）和 Aseprite。在游戏项目内首次调用 `doctor(project_root=游戏根目录绝对路径, aseprite_path=Aseprite可执行文件绝对路径)` 时，Pixelwright 在 `<游戏根目录>/.venv` 创建或复用独立环境，按插件随附的 `requirements.txt` 安装依赖。`doctor` 返回实际使用的 `python_executable`。依赖版本相符且可以导入时，后续连接直接使用该环境，可离线启动。
+- Godot 项目以 `project.godot` 所在目录为根。创建素材时，将已有美术子目录作为 `resource_dir`，用 `create_asset(..., aseprite_path=...)` 绑定可执行文件，再用 `doctor(asset_path=...)` 验证实际配置隔离。已有素材可以凭自身的归属标记找到已准备的项目环境。
+- 不传绑定时仍支持宿主转发的 `ASEPRITE_BIN` 或 PATH。安装命令为 `codex plugin add pixelwright@rning`；仅验证时沿用下文的可恢复安装流程，不永久激活。创建素材始终显式传入项目根目录和既有资源目录，不能把插件 cwd 当作调用项目；运行时不修改全局环境。
+- 每个素材仅保留一个当前多图层 `asset.aseprite`；计划与状态归入当前 `state.json`。候选和逐层检查导出只在素材自己的 `.work`，提交或导出通过后清理。所有项目文件留在调用项目资源目录。
+- 大图计划可先写进资源目录内 JSON，再用 `submit_plan(plan_file=...)` 冻结；[示例生成器](plugins/pixelwright/scripts/example_plan.py) 提供一个先验定义的 4×4 样例。不得从已绘制图片倒推计划。
+- 支持精确不透明/透明 RGBA、原生整数几何检查、受限矩形修订、静态状态/朝向图集；不支持半透明、任意混合、动画、缩放旋转输出或生成式图片替代。独立角色依赖宿主真实代理隔离，身份字符串仅用于审计。
+
+代表性请求：“使用 Pixelwright，在本项目已有美术目录中规划一个像素素材，先定义每层完整原生色图，交由 Aseprite 精确绘制，独立校验与看图，通过组合后再规划下一层，最终交付单个分层 ASE 与图集。”缺少项目位置、设计约束或真实代理能力时，应明确缺口，不能伪造规划、独立审查或审美通过。
+
+验证按下文完整流程执行，额外覆盖真实 Aseprite 逐层绘制/重开、独立像素和几何错误分类、透明空层、组合门槛、矩形外保护、陈旧证据失效、图集像素/元数据/留白、500 KB 预览及 `.work` 清理。先做组件验证，再临时安装，核对实际来源/版本，并在新宿主会话调用安装版完成真实路径；所有本地变更精确恢复。结构或单次烟测不代表完整验证通过。
 
 ## 通用插件验证流程
 
